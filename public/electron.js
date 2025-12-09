@@ -402,6 +402,215 @@ ipcMain.handle('db:all-query', async (event, sql, params) => {
   }
 });
 
+// 로그인 IPC 핸들러
+ipcMain.handle('auth:login', async (event, username, password) => {
+  try {
+    if (!dbInstance) {
+      dbInstance = await initializeDatabase();
+      if (!dbInstance) {
+        return { success: false, message: '데이터베이스가 초기화되지 않았습니다.' };
+      }
+    }
+    
+    if (!username || !password) {
+      return { success: false, message: '사용자명과 비밀번호를 입력해주세요.' };
+    }
+    
+    // 사용자 조회
+    const user = await new Promise((resolve, reject) => {
+      dbInstance.get('SELECT * FROM users WHERE username = ? AND is_active = 1', [username], (err, row) => {
+        if (err) reject(err);
+        else resolve(row);
+      });
+    });
+    
+    if (!user) {
+      return { success: false, message: '사용자를 찾을 수 없습니다.' };
+    }
+    
+    // 비밀번호 확인
+    const bcrypt = require('bcryptjs');
+    const { promisify } = require('util');
+    const compareAsync = promisify(bcrypt.compare);
+    const validPassword = await compareAsync(password, user.password);
+    
+    if (!validPassword) {
+      return { success: false, message: '비밀번호가 올바르지 않습니다.' };
+    }
+    
+    // 관리자만 로그인 가능하도록 체크
+    if (user.role !== 'admin') {
+      return { success: false, message: '시스템 관리자만 로그인할 수 있습니다.' };
+    }
+    
+    // 비밀번호 제외한 사용자 정보 반환
+    const { password: _, ...userWithoutPassword } = user;
+    
+    return { success: true, data: userWithoutPassword };
+  } catch (error) {
+    console.error('로그인 오류:', error);
+    return { success: false, message: '로그인 중 오류가 발생했습니다: ' + error.message };
+  }
+});
+
+// 사용자 추가 IPC 핸들러
+ipcMain.handle('users:add', async (event, userData) => {
+  try {
+    if (!dbInstance) {
+      dbInstance = await initializeDatabase();
+      if (!dbInstance) {
+        return { success: false, message: '데이터베이스가 초기화되지 않았습니다.' };
+      }
+    }
+    
+    const { username, password, role, email, name, is_active } = userData;
+    
+    if (!username || !password) {
+      return { success: false, message: '사용자명과 비밀번호를 입력해주세요.' };
+    }
+    
+    // 비밀번호 해시화
+    const bcrypt = require('bcryptjs');
+    const { promisify } = require('util');
+    const hashAsync = promisify(bcrypt.hash);
+    const hashedPassword = await hashAsync(password, 10);
+    
+    // 사용자 추가 (역할은 항상 'admin')
+    const result = await new Promise((resolve, reject) => {
+      dbInstance.run(
+        'INSERT INTO users (username, password, role, email, name, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+        [username, hashedPassword, 'admin', email || null, name || null, is_active !== undefined ? is_active : true],
+        function(err) {
+          if (err) reject(err);
+          else resolve({ lastID: this.lastID, changes: this.changes });
+        }
+      );
+    });
+    
+    // 추가된 사용자 조회
+    const newUser = await new Promise((resolve, reject) => {
+      dbInstance.get(
+        'SELECT id, username, role, email, name, created_at, updated_at, is_active FROM users WHERE id = ?',
+        [result.lastID],
+        (err, row) => {
+          if (err) reject(err);
+          else resolve(row);
+        }
+      );
+    });
+    
+    return { success: true, data: newUser };
+  } catch (error) {
+    console.error('사용자 추가 오류:', error);
+    if (error.message && error.message.includes('UNIQUE constraint')) {
+      return { success: false, message: '이미 존재하는 사용자명입니다.' };
+    }
+    return { success: false, message: '사용자 추가 중 오류가 발생했습니다: ' + error.message };
+  }
+});
+
+// 사용자 수정 IPC 핸들러
+ipcMain.handle('users:update', async (event, id, userData) => {
+  try {
+    if (!dbInstance) {
+      dbInstance = await initializeDatabase();
+      if (!dbInstance) {
+        return { success: false, message: '데이터베이스가 초기화되지 않았습니다.' };
+      }
+    }
+    
+    const { username, password, role, email, name, is_active } = userData;
+    const updates = [];
+    const params = [];
+    
+    if (username !== undefined) {
+      updates.push('username = ?');
+      params.push(username);
+    }
+    if (password !== undefined && password.trim()) {
+      const bcrypt = require('bcryptjs');
+      const { promisify } = require('util');
+      const hashAsync = promisify(bcrypt.hash);
+      const hashedPassword = await hashAsync(password, 10);
+      updates.push('password = ?');
+      params.push(hashedPassword);
+    }
+    if (email !== undefined) {
+      updates.push('email = ?');
+      params.push(email);
+    }
+    if (name !== undefined) {
+      updates.push('name = ?');
+      params.push(name);
+    }
+    if (is_active !== undefined) {
+      updates.push('is_active = ?');
+      params.push(is_active);
+    }
+    
+    if (updates.length === 0) {
+      return { success: false, message: '수정할 데이터가 없습니다.' };
+    }
+    
+    params.push(id);
+    
+    await new Promise((resolve, reject) => {
+      dbInstance.run(
+        `UPDATE users SET ${updates.join(', ')} WHERE id = ?`,
+        params,
+        (err) => {
+          if (err) reject(err);
+          else resolve();
+        }
+      );
+    });
+    
+    // 수정된 사용자 조회
+    const updatedUser = await new Promise((resolve, reject) => {
+      dbInstance.get(
+        'SELECT id, username, role, email, name, created_at, updated_at, is_active FROM users WHERE id = ?',
+        [id],
+        (err, row) => {
+          if (err) reject(err);
+          else resolve(row);
+        }
+      );
+    });
+    
+    return { success: true, data: updatedUser };
+  } catch (error) {
+    console.error('사용자 수정 오류:', error);
+    if (error.message && error.message.includes('UNIQUE constraint')) {
+      return { success: false, message: '이미 존재하는 사용자명입니다.' };
+    }
+    return { success: false, message: '사용자 수정 중 오류가 발생했습니다: ' + error.message };
+  }
+});
+
+// 사용자 삭제 IPC 핸들러
+ipcMain.handle('users:delete', async (event, id) => {
+  try {
+    if (!dbInstance) {
+      dbInstance = await initializeDatabase();
+      if (!dbInstance) {
+        return { success: false, message: '데이터베이스가 초기화되지 않았습니다.' };
+      }
+    }
+    
+    await new Promise((resolve, reject) => {
+      dbInstance.run('DELETE FROM users WHERE id = ?', [id], (err) => {
+        if (err) reject(err);
+        else resolve();
+      });
+    });
+    
+    return { success: true, data: true };
+  } catch (error) {
+    console.error('사용자 삭제 오류:', error);
+    return { success: false, message: '사용자 삭제 중 오류가 발생했습니다: ' + error.message };
+  }
+});
+
 function createWindow() {
   // Preload script path resolution
   // In development: __dirname is public/ (where electron.js is located)
@@ -544,7 +753,7 @@ function createWindow() {
     console.log('[Electron] App path:', appPath);
     
     // electron-builder 패키징 구조:
-    // - public/electron.js는 resources/app/electron.js로 배치 (asar 밖)
+    // - public/electron.js는 resources/app/public/electron.js로 배치 (asar 밖)
     // - build/**/*는 app.asar/build/로 배치 (asar 안)
     // - app.getAppPath()는 app.asar 경로를 반환
     
@@ -552,69 +761,96 @@ function createWindow() {
     const buildIndexPath = path.join(appPath, 'build', 'index.html');
     console.log('[Electron] Build index.html path:', buildIndexPath);
     
-    // loadFile을 사용하여 app.asar 내부 파일 로드
-    // app.getAppPath()가 app.asar를 반환하므로, 상대 경로로 로드 가능
+    // 파일 존재 여부 확인
+    const fs = require('fs');
+    const fileExists = fs.existsSync(buildIndexPath);
+    console.log('[Electron] 파일 존재 여부:', fileExists);
+    
     console.log('✓ 페이지 로드 시작 (프로덕션 모드)');
     
-    // 방법 1: 상대 경로로 로드 (app.asar 기준)
-    mainWindow.loadFile('build/index.html')
-      .then(() => {
-        console.log('✓ loadFile 성공 (상대 경로)');
-        console.log('========================================');
-      })
-      .catch((error) => {
-        console.error('✗ loadFile 상대 경로 오류:', error.message);
-        console.error('오류 상세:', error);
-        
-        // fallback 1: 절대 경로로 loadFile 시도
-        console.log('Fallback 1: loadFile 절대 경로 시도');
-        mainWindow.loadFile(buildIndexPath)
+    // 파일이 존재하는 경우에만 로드 시도
+    if (fileExists) {
+      // 절대 경로로 loadFile 시도 (가장 안정적)
+      mainWindow.loadFile(buildIndexPath)
+        .then(() => {
+          console.log('✓ loadFile 절대 경로로 로드 성공');
+          console.log('========================================');
+        })
+        .catch((error) => {
+          console.error('✗ loadFile 절대 경로 오류:', error.message);
+          console.error('오류 상세:', error);
+          
+          // fallback 1: 상대 경로로 시도 (app.asar 기준)
+          console.log('Fallback 1: loadFile 상대 경로 시도');
+          mainWindow.loadFile('build/index.html')
+            .then(() => {
+              console.log('✓ loadFile 상대 경로로 로드 성공');
+              console.log('========================================');
+            })
+            .catch((err1) => {
+              console.error('✗ loadFile 상대 경로도 실패:', err1.message);
+              
+              // fallback 2: loadURL로 시도 (file:// 프로토콜)
+              console.log('Fallback 2: loadURL로 시도');
+              // Windows 경로를 file:// URL로 변환
+              let fileUrl = buildIndexPath.replace(/\\/g, '/');
+              // Windows 드라이브 경로 처리 (C:/ -> file:///C:/)
+              if (fileUrl.match(/^[A-Z]:\//i)) {
+                fileUrl = 'file:///' + fileUrl;
+              } else if (!fileUrl.startsWith('file://')) {
+                fileUrl = 'file://' + fileUrl;
+              }
+              console.log('[Electron] File URL:', fileUrl);
+              
+              mainWindow.loadURL(fileUrl)
+                .then(() => {
+                  console.log('✓ loadURL로 로드 성공');
+                  console.log('========================================');
+                })
+                .catch((err2) => {
+                  console.error('✗ loadURL도 실패:', err2.message);
+                  handleLoadError(mainWindow, buildIndexPath, error);
+                });
+            });
+        });
+    } else {
+      // 파일이 없는 경우: 여러 경로 시도
+      console.warn('⚠️ 기본 경로에 파일이 없습니다. 대체 경로 시도 중...');
+      
+      // 대체 경로 1: __dirname 기준
+      const altPath1 = path.join(__dirname, '..', 'build', 'index.html');
+      console.log('[Electron] 대체 경로 1:', altPath1);
+      
+      if (fs.existsSync(altPath1)) {
+        mainWindow.loadFile(altPath1)
           .then(() => {
-            console.log('✓ loadFile 절대 경로로 로드 성공');
+            console.log('✓ 대체 경로 1로 로드 성공');
             console.log('========================================');
           })
-          .catch((err1) => {
-            console.error('✗ loadFile 절대 경로도 실패:', err1.message);
-            
-            // fallback 2: loadURL로 시도
-            console.log('Fallback 2: loadURL로 시도');
-            // Windows 경로를 file:// URL로 변환
-            let fileUrl = buildIndexPath.replace(/\\/g, '/');
-            if (!fileUrl.startsWith('/')) {
-              fileUrl = '/' + fileUrl;
-            }
-            fileUrl = 'file://' + fileUrl;
-            console.log('[Electron] File URL:', fileUrl);
-            
-            mainWindow.loadURL(fileUrl)
-              .then(() => {
-                console.log('✓ loadURL로 로드 성공');
-                console.log('========================================');
-              })
-              .catch((err2) => {
-                console.error('✗ loadURL도 실패:', err2.message);
-                
-                // fallback 3: 개발 환경 경로 시도
-                console.log('Fallback 3: 개발 환경 경로 시도');
-                const devPath = path.join(__dirname, '..', 'build', 'index.html');
-                console.log('시도 경로:', devPath);
-                
-                if (fs.existsSync(devPath)) {
-                  mainWindow.loadFile(devPath)
-                    .then(() => {
-                      console.log('✓ 개발 환경 경로로 로드 성공');
-                      console.log('========================================');
-                    })
-                    .catch((err3) => {
-                      console.error('✗ 개발 환경 경로도 실패:', err3.message);
-                      handleLoadError(mainWindow, buildIndexPath, error);
-                    });
-                } else {
-                  handleLoadError(mainWindow, buildIndexPath, error);
-                }
-              });
+          .catch((err) => {
+            console.error('✗ 대체 경로 1 실패:', err.message);
+            handleLoadError(mainWindow, buildIndexPath, new Error('파일을 찾을 수 없습니다'));
           });
-      });
+      } else {
+        // 대체 경로 2: process.cwd() 기준
+        const altPath2 = path.join(process.cwd(), 'build', 'index.html');
+        console.log('[Electron] 대체 경로 2:', altPath2);
+        
+        if (fs.existsSync(altPath2)) {
+          mainWindow.loadFile(altPath2)
+            .then(() => {
+              console.log('✓ 대체 경로 2로 로드 성공');
+              console.log('========================================');
+            })
+            .catch((err) => {
+              console.error('✗ 대체 경로 2 실패:', err.message);
+              handleLoadError(mainWindow, buildIndexPath, new Error('파일을 찾을 수 없습니다'));
+            });
+        } else {
+          handleLoadError(mainWindow, buildIndexPath, new Error('build/index.html 파일을 찾을 수 없습니다'));
+        }
+      }
+    }
   }
   
   // 오류 처리 함수
@@ -737,7 +973,10 @@ app.whenReady().then(() => {
         csp = "default-src 'self' http://localhost:* https: file:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; style-src 'self' 'unsafe-inline' http://localhost:* https://cdn.jsdelivr.net; img-src 'self' data: https: file:; font-src 'self' data: https://cdn.jsdelivr.net file:; connect-src 'self' http://localhost:* ws://localhost:* ws://127.0.0.1:* https:;";
       } else {
         // 프로덕션 모드: React가 작동하기 위해 unsafe-eval 필요
-        csp = "default-src 'self' file: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https: file:; font-src 'self' data: https://cdn.jsdelivr.net file:; connect-src 'self' https:;";
+        // Electron 앱에서는 IPC를 사용하므로 HTTP API는 필요 없지만, 
+        // 개발/테스트 목적으로 localhost 연결 허용 (선택사항)
+        // 보안을 위해 필요 없으면 'self' https:만 사용 가능
+        csp = "default-src 'self' file: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https: file:; font-src 'self' data: https://cdn.jsdelivr.net file:; connect-src 'self' file: https:;";
       }
       
       callback({

@@ -25,6 +25,18 @@ try {
       allQuery: (sql, params) => ipcRenderer.invoke('db:all-query', sql, params),
     },
     
+    // Auth IPC handlers
+    auth: {
+      login: (username, password) => ipcRenderer.invoke('auth:login', username, password),
+    },
+    
+    // Users IPC handlers
+    users: {
+      add: (userData) => ipcRenderer.invoke('users:add', userData),
+      update: (id, userData) => ipcRenderer.invoke('users:update', id, userData),
+      delete: (id) => ipcRenderer.invoke('users:delete', id),
+    },
+    
     // Platform info
     platform: process.platform,
     
