@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="description" content="LMS/LCMS 관리자 시스템" />
+    <meta name="service-worker" content="none" />
+    <!-- Content Security Policy -->
+    <!-- Note: unsafe-eval is required for React development mode and DevTools -->
+    <!-- The CSP warning in development is expected and harmless - it won't appear in production builds -->
+    <script>
+      // 서비스 워커 관련 경고 방지
+      if ('serviceWorker' in navigator) {
+        // 서비스 워커 등록 시도 차단
+        const originalRegister = navigator.serviceWorker.register;
+        navigator.serviceWorker.register = function() {
+          return Promise.reject(new Error('Service workers are disabled in this app'));
+        };
+      }
+
+      // Chrome 확장 프로그램 메시지 에러 방지
+      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+        try {
+          chrome.runtime.onMessage.addListener(function(message, sender, sendResponse) {
+            // 확장 프로그램 메시지를 무시하지만 에러를 발생시키지 않음
+            // 비동기 응답이 필요한 경우를 위해 true 반환
+            return true;
+          });
+        } catch (e) {
+          // 무시
+        }
+      }
+
+      // 전역 에러 핸들러로 Chrome 확장 프로그램 관련 에러 무시
+      window.addEventListener('error', function(event) {
+        const errorMessage = event.message || '';
+        if (
+          errorMessage.includes('runtime.lastError') ||
+          errorMessage.includes('Could not establish connection') ||
+          errorMessage.includes('message channel closed') ||
+          errorMessage.includes('Receiving end does not exist')
+        ) {
+          event.preventDefault();
+          return false;
+        }
+      }, true);
+
+      // Promise rejection 핸들러
+      window.addEventListener('unhandledrejection', function(event) {
+        const errorMessage = event.reason?.message || String(event.reason) || '';
+        if (
+          errorMessage.includes('runtime.lastError') ||
+          errorMessage.includes('Could not establish connection') ||
+          errorMessage.includes('message channel closed') ||
+          errorMessage.includes('Receiving end does not exist')
+        ) {
+          event.preventDefault();
+          return false;
+        }
+      });
+    </script>
+    <title>LMS/LCMS 관리자 시스템</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto',
+          'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans',
+          'Helvetica Neue', sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        width: 100%;
+      }
+
+      code {
+        font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
+          monospace;
+      }
+
+      #root {
+        width: 100%;
+        height: 100vh;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>JavaScript를 활성화해야 이 앱을 실행할 수 있습니다.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

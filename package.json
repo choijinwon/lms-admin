@@ -1,0 +1,188 @@
+{
+  "name": "lms-lcms-admin",
+  "version": "1.0.0",
+  "description": "LMS/LCMS 관리자 시스템",
+  "main": "public/electron.js",
+  "homepage": "./",
+  "scripts": {
+    "electron": "electron .",
+    "electron-dev": "cross-env ELECTRON_IS_DEV=true electron .",
+    "dev": "concurrently \"npm run server\" \"npm run start\" \"wait-on http://localhost:3000 && npm run electron-dev\"",
+    "build": "node scripts/build-helper.js full",
+    "build:react": "node scripts/build-helper.js react",
+    "build:electron": "node scripts/build-helper.js electron",
+    "build:dev": "node scripts/build-helper.js dev && concurrently \"npm run server\" \"npm run start\" \"wait-on http://localhost:3000 && cross-env ELECTRON_IS_DEV=true electron .\"",
+    "build:clean": "node scripts/build-helper.js clean",
+    "build:type-check": "node scripts/build-helper.js type-check",
+    "build:verify": "node -e \"require('./scripts/build-helper.js').verifyBuild()\"",
+    "prebuild": "npm run build:clean",
+    "start": "concurrently \"npm run server\" \"react-app-rewired start\"",
+    "server": "node server.js",
+    "test": "react-scripts test",
+    "eject": "react-scripts eject",
+    "rebuild": "npm run rebuild:electron",
+    "rebuild:electron": "electron-rebuild -f -w sqlite3",
+    "rebuild:electron:script": "powershell -ExecutionPolicy Bypass -File scripts/rebuild-for-electron.ps1",
+    "rebuild:nodejs": "powershell -ExecutionPolicy Bypass -File scripts/rebuild-for-nodejs.ps1",
+    "rebuild:skip": "echo 'Skipping rebuild - sqlite3 will use prebuilt binaries if available'",
+    "rebuild:prebuild": "npm rebuild sqlite3 --build-from-source=false",
+    "rebuild:force": "npm rebuild sqlite3 --build-from-source",
+    "prepare:build": "npm run rebuild:prebuild || echo 'Prebuilt binary will be used'",
+    "init-db": "tsx scripts/init-db.ts"
+  },
+  "keywords": [
+    "electron",
+    "react",
+    "typescript",
+    "lms",
+    "lcms"
+  ],
+  "author": "Choijinwon",
+  "license": "MIT",
+  "devDependencies": {
+    "@electron/rebuild": "^3.7.2",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^20.10.0",
+    "@types/pg": "^8.10.9",
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "@types/sqlite3": "^3.1.11",
+    "concurrently": "^8.2.2",
+    "cross-env": "^10.1.0",
+    "electron": "^39.2.6",
+    "electron-builder": "^24.9.1",
+    "react-app-rewired": "^2.2.1",
+    "react-scripts": "^5.0.1",
+    "tsx": "^4.21.0",
+    "typescript": "^4.9.5",
+    "wait-on": "^7.2.0"
+  },
+  "dependencies": {
+    "@emotion/react": "^11.11.1",
+    "@emotion/styled": "^11.11.0",
+    "@mui/icons-material": "^5.15.0",
+    "@mui/lab": "^5.0.0-alpha.157",
+    "@mui/material": "^5.15.0",
+    "@mui/x-data-grid": "^6.18.0",
+    "@mui/x-date-pickers": "^6.18.0",
+    "axios": "^1.6.0",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "date-fns": "^3.0.0",
+    "express": "^5.2.1",
+    "pg": "^8.11.3",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^6.20.0",
+    "sqlite3": "^5.1.7"
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  },
+  "build": {
+    "appId": "com.lms-lcms.admin",
+    "productName": "LMS LCMS 관리자",
+    "extraMetadata": {
+      "main": "public/electron.js"
+    },
+    "beforePack": "scripts/electron-builder-before-pack.js",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "build/**/*",
+      "!build/electron.js",
+      "!build/preload.js",
+      "public/electron.js",
+      "public/preload.js",
+      "package.json",
+      "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}",
+      "!**/node_modules/*/{test,__tests__,tests,powered-test,example,examples}",
+      "!**/node_modules/*.d.ts",
+      "!**/node_modules/.bin",
+      "!**/node_modules/sqlite3/{deps,build/Release/*.obj,build/Release/*.pdb}",
+      "!**/*.{iml,o,hprof,orig,pyc,pyo,rbc,swp,csproj,sln,xproj}",
+      "!.editorconfig",
+      "!**/._*",
+      "!**/{.DS_Store,.git,.hg,.svn,CVS,RCS,SCCS,.gitignore,.gitattributes}",
+      "!**/{__pycache__,thumbs.db,.flowconfig,.idea,.vs,.nyc_output}",
+      "!**/{appveyor.yml,.travis.yml,circle.yml}",
+      "!**/{npm-debug.log,yarn.lock,.yarn-integrity,.yarn-metadata.json}"
+    ],
+    "extraFiles": [
+      {
+        "from": "database",
+        "to": "database",
+        "filter": [
+          "*.ts",
+          "*.md"
+        ]
+      }
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/sqlite3/**/*",
+      "**/node_modules/sqlite3/**/*"
+    ],
+    "compression": "maximum",
+    "nodeGypRebuild": false,
+    "npmRebuild": false,
+    "buildDependenciesFromSource": false,
+    "mac": {
+      "category": "public.app-category.education",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "identity": null,
+      "gatekeeperAssess": false,
+      "hardenedRuntime": false
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "sign": null,
+      "signDlls": false,
+      "signingHashAlgorithms": null,
+      "certificateFile": null,
+      "certificatePassword": null
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Education"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}
