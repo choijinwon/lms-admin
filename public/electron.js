@@ -174,6 +174,21 @@ async function initializeDatabase() {
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (created_by) REFERENCES users(id)
       );
+      
+      CREATE TABLE IF NOT EXISTS training_tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_code VARCHAR(50) NOT NULL,
+        ssn_code VARCHAR(50) NOT NULL,
+        task TEXT NOT NULL,
+        station VARCHAR(100),
+        period VARCHAR(50),
+        instructor VARCHAR(200),
+        student VARCHAR(200),
+        status VARCHAR(20) NOT NULL CHECK (status IN ('ready', 'in-use', 'complete')),
+        date VARCHAR(50),
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
     `, (execErr) => {
             if (execErr) {
               reject(execErr);
@@ -192,7 +207,7 @@ async function initializeDatabase() {
                   }
                   
                   // 트리거 생성
-                  const tables = ['users', 'training_subjects', 'content_items'];
+                  const tables = ['users', 'training_subjects', 'content_items', 'training_tasks'];
                   let triggerCount = 0;
                   
                   if (tables.length === 0) {

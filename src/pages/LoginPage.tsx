@@ -124,7 +124,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
         alignItems: 'center',
         justifyContent: 'center',
         position: 'relative',
-        backgroundImage: 'url(/img/login.png)',
+        backgroundImage: 'url(./img/login.png)',
         width: '100%',
         backgroundSize: 'cover',
         backgroundPosition: 'center',
